@@ -49,6 +49,14 @@ RUN pnpm build
 FROM builder AS migrator
 CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
 
+# ---------------------------------------------------------------- prisma-cli (only the migration tool, for the runner)
+# The slim web-app image has no Prisma CLI. Platforms that run migrations inside the app image (Fly.io `release_command`,
+# Render pre-deploy…) need it, so it is installed on its own here and copied across.
+FROM base AS prisma-cli
+ARG PRISMA_VERSION=6.19.3
+WORKDIR /opt/prisma
+RUN npm init -y >/dev/null 2>&1 && npm install --omit=dev --no-audit --no-fund prisma@${PRISMA_VERSION}
+
 # ---------------------------------------------------------------- runner (the web app)
 FROM node:${NODE_VERSION}-bookworm-slim AS runner
 RUN apt-get update \
@@ -62,11 +70,18 @@ ENV NODE_ENV=production \
     NODE_OPTIONS="--max-old-space-size=768"
 WORKDIR /app
 
-RUN groupadd --system --gid 1001 nodejs && useradd --system --uid 1001 --gid nodejs nextjs
+# --create-home: tools such as npm need a writable home folder
+RUN groupadd --system --gid 1001 nodejs && useradd --system --uid 1001 --gid nodejs --create-home nextjs
 
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+
+# Database migrations can be run from this same image with:  migrate
+COPY --from=prisma-cli --chown=nextjs:nodejs /opt/prisma /opt/prisma
+COPY --chown=nextjs:nodejs prisma ./prisma
+RUN printf '#!/bin/sh\ncd /app && exec /opt/prisma/node_modules/.bin/prisma migrate deploy --schema /app/prisma/schema.prisma "$@"\n' > /usr/local/bin/migrate \
+ && chmod +x /usr/local/bin/migrate
 
 USER nextjs
 EXPOSE 3000
