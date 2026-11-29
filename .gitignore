@@ -39,3 +39,6 @@ coverage/
 /uploads/
 /public/uploads/
 *.tsbuildinfo
+
+# production secrets for the Docker stack
+.env.production

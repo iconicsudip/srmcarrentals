@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // A self-contained server (.next/standalone) so the Docker image carries only what the app needs, not all of node_modules
+  output: "standalone",
   reactStrictMode: true,
   compress: true,
   poweredByHeader: false,

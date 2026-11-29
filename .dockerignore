@@ -1,0 +1,19 @@
+# Never bake secrets, caches or local files into the image
+.git
+.husky
+.next
+node_modules
+.pnpm-store
+.env
+.env.*
+!.env.example
+*.log
+tsconfig.tsbuildinfo
+.DS_Store
+Dockerfile
+docker-compose*.yml
+.dockerignore
+README.md
+coverage
+.vercel
+public/uploads

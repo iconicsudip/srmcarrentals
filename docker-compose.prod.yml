@@ -1,0 +1,98 @@
+# Production stack: web app + PostgreSQL + HTTPS (Caddy) + weekly Google-reviews job.
+#
+#   cp .env.production.example .env.production      (then fill it in)
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#
+# (`docker-compose.yml` is the small local-development database and is left as it was.)
+
+name: srm
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: srm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: srm_carrentals
+    volumes:
+      - srm_pgdata:/var/lib/postgresql/data
+    # not published to the internet: only the other containers can reach it
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U srm -d srm_carrentals"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    # keep the database from taking the whole server on a small VPS
+    mem_limit: 1g
+
+  # Runs once at every deploy: applies any new database migrations, then exits.
+  migrate:
+    build:
+      context: .
+      target: migrator
+    environment:
+      DATABASE_URL: postgresql://srm:${POSTGRES_PASSWORD}@db:5432/srm_carrentals
+      DIRECT_DATABASE_URL: postgresql://srm:${POSTGRES_PASSWORD}@db:5432/srm_carrentals
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: runner
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://srmcarrentals.com}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_APP_URL:-https://srmcarrentals.com}/api/v1
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      DATABASE_URL: postgresql://srm:${POSTGRES_PASSWORD}@db:5432/srm_carrentals
+      DIRECT_DATABASE_URL: postgresql://srm:${POSTGRES_PASSWORD}@db:5432/srm_carrentals
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    expose:
+      - "3000"
+    mem_limit: 2g
+
+  # Public entrance: terminates HTTPS (free certificates, renewed automatically) and passes traffic to the app.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-srmcarrentals.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - srm_caddy_data:/data
+      - srm_caddy_config:/config
+    depends_on:
+      - app
+
+  # Refreshes Google reviews once a week (Saturday 03:00 IST), like the old Vercel cron did.
+  cron:
+    image: alpine:3.20
+    restart: unless-stopped
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET in .env.production}
+    command:
+      - /bin/sh
+      - -c
+      - |
+        echo "30 21 * * 5 wget -q -O- --header=\"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/cron/google-reviews >> /proc/1/fd/1 2>&1" > /etc/crontabs/root
+        exec crond -f -l 8
+    depends_on:
+      - app
+
+volumes:
+  srm_pgdata:
+  srm_caddy_data:
+  srm_caddy_config:

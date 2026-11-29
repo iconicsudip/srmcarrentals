@@ -1,0 +1,12 @@
+# HTTPS for the site. {$SITE_DOMAIN} comes from .env.production (SITE_DOMAIN=srmcarrentals.com).
+# Caddy gets and renews the certificates by itself — the domain's DNS must already point at this server.
+
+{$SITE_DOMAIN}, www.{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	# www → the plain address
+	@www host www.{$SITE_DOMAIN}
+	redir @www https://{$SITE_DOMAIN}{uri} permanent
+
+	reverse_proxy app:3000
+}
