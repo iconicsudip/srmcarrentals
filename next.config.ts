@@ -24,8 +24,10 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   images: {
-    // Light on memory so it fits a small (512 MB) server: AVIF encoding is the heaviest option, so only WebP is made,
-    // and fewer sizes are generated (each extra size is another resize that has to fit in memory).
+    // Serve images directly instead of via /_next/image: Vercel's image optimizer is metered and returns
+    // HTTP 402 (OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED) on any cache miss once the free quota is exhausted,
+    // and uploaded photos are already compressed to WebP on save (and cached immutably at the edge).
+    unoptimized: true,
     formats: ["image/webp"],
     deviceSizes: [480, 768, 1200, 1920],
     imageSizes: [96, 192, 384],

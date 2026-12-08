@@ -7,7 +7,7 @@ const BRAND_FALLBACK_IMAGES: Record<string, string> = {
   hyundai:
     "https://images.unsplash.com/photo-1619767886558-efdc259cde1a?w=800&q=80&auto=format&fit=crop",
   toyota:
-    "https://srm-rentals-uploads.s3.ap-south-1.amazonaws.com/cars/toyota-rumion-Toyota-Rumion-SRM-Car-Rentals-1.png",
+    "https://images.unsplash.com/photo-1621007947382-bb3c3994e3fb?w=800&q=80&auto=format&fit=crop",
   kia:
     "https://images.unsplash.com/photo-1617814076367-b759c7d7e738?w=800&q=80&auto=format&fit=crop",
   mahindra:
